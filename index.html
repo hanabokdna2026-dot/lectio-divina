@@ -984,6 +984,52 @@ body {
   color: var(--text-dark);
 }
 
+/* YouVersion links (other translations) */
+.yv-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 10px;
+  text-align: left;
+}
+
+.yv-links[hidden] { display: none; }
+
+.yv-label {
+  width: 100%;
+  font-size: 0.76rem;
+  color: var(--text-light);
+  letter-spacing: 0.3px;
+}
+
+.yv-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 18px;
+  background: white;
+  color: var(--bark);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s;
+}
+
+.yv-link:hover, .yv-link:active {
+  background: linear-gradient(135deg, var(--gold), var(--bark));
+  border-color: var(--gold);
+  color: white;
+}
+
+.yv-note {
+  width: 100%;
+  font-size: 0.72rem;
+  color: var(--text-light);
+}
+
 /* Buttons */
 .session-btn-row {
   display: flex;
@@ -1195,6 +1241,7 @@ body {
 
         <div id="bibleSearchStatus" style="font-size:0.8rem; color:var(--text-light); margin-top:8px; min-height:1.2em;"></div>
         <textarea class="bible-text-input" id="bibleText" placeholder="위에서 책·장·절을 선택하면 본문이 표시됩니다. 직접 붙여넣어도 됩니다."></textarea>
+        <div class="yv-links" id="yvLinks" hidden></div>
         <input type="hidden" id="bibleRef" />
       </div>
 
@@ -1338,6 +1385,7 @@ body {
       <div class="bible-display" id="bibleDisplay" style="display:none;">
         <div class="ref" id="displayRef"></div>
         <div class="text" id="displayText"></div>
+        <div class="yv-links" id="yvLinksSession" hidden></div>
       </div>
 
       <div class="session-btn-row">
@@ -1956,6 +2004,61 @@ async function searchBible() {
   document.getElementById('bibleText').value = verses.join('\n');
   status.textContent = `✓ ${displayRef} (개역한글)`;
   status.style.color = 'var(--forest-mid)';
+  renderYouVersionLinks('yvLinks', displayRef);
+}
+
+// ========== YOUVERSION LINKS (새번역, 현대인의 성경) ==========
+// Opens bible.com at the selected passage. No text is copied into the app.
+// Same-chapter ranges open exactly (e.g. JHN.3.16-17); bible.com has no
+// cross-chapter range URL, so those open the starting chapter instead.
+const USFM_BOOKS = ['GEN','EXO','LEV','NUM','DEU','JOS','JDG','RUT','1SA','2SA','1KI','2KI',
+  '1CH','2CH','EZR','NEH','EST','JOB','PSA','PRO','ECC','SNG','ISA','JER','LAM','EZK','DAN',
+  'HOS','JOL','AMO','OBA','JON','MIC','NAM','HAB','ZEP','HAG','ZEC','MAL','MAT','MRK','LUK',
+  'JHN','ACT','ROM','1CO','2CO','GAL','EPH','PHP','COL','1TH','2TH','1TI','2TI','TIT','PHM',
+  'HEB','JAS','1PE','2PE','1JN','2JN','3JN','JUD','REV'];
+const YV_VERSIONS = [
+  { id: 142, code: 'RNKSV', name: '새번역' },
+  { id: 86, code: 'KLB', name: '현대인의 성경' }
+];
+
+function youVersionPath(refStr) {
+  const r = parseBibleRef(refStr || '');
+  if (!r) return null;
+  const idx = BIBLE_META.findIndex(b => b.n === r.bookName);
+  if (idx < 0 || !USFM_BOOKS[idx]) return null;
+  const book = USFM_BOOKS[idx];
+  if (r.crossChapter) return { path: book + '.' + r.chapter, wholeChapter: true };
+  let p = book + '.' + r.chapter + '.' + r.startVerse;
+  if (r.endVerse > r.startVerse) p += '-' + r.endVerse;
+  return { path: p, wholeChapter: false };
+}
+
+function renderYouVersionLinks(containerId, refStr) {
+  const box = document.getElementById(containerId);
+  if (!box) return;
+  box.textContent = '';
+  const yv = youVersionPath(refStr);
+  if (!yv) { box.hidden = true; return; }
+  const label = document.createElement('span');
+  label.className = 'yv-label';
+  label.textContent = 'YouVersion에서 다른 번역으로 읽기';
+  box.appendChild(label);
+  YV_VERSIONS.forEach(v => {
+    const a = document.createElement('a');
+    a.className = 'yv-link';
+    a.href = 'https://www.bible.com/bible/' + v.id + '/' + yv.path + '.' + v.code;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = v.name + ' ↗';
+    box.appendChild(a);
+  });
+  if (yv.wholeChapter) {
+    const note = document.createElement('span');
+    note.className = 'yv-note';
+    note.textContent = '장을 넘는 본문은 시작하는 장이 통째로 열립니다.';
+    box.appendChild(note);
+  }
+  box.hidden = false;
 }
 
 // Allow Enter key in ref input
@@ -2205,6 +2308,7 @@ function runStep(idx) {
       bd.style.display = 'block';
       document.getElementById('displayRef').textContent = ref || '';
       document.getElementById('displayText').textContent = txt || '';
+      renderYouVersionLinks('yvLinksSession', ref);
     } else {
       bd.style.display = 'none';
     }
@@ -2561,7 +2665,7 @@ document.getElementById('cpNatureToggle').addEventListener('change', saveSetting
 // ========== PWA: SERVICE WORKER (inline) ==========
 if ('serviceWorker' in navigator) {
   const swCode = `
-    const CACHE_NAME = 'lectio-v18';
+    const CACHE_NAME = 'lectio-v19';
     const ASSETS = [self.location.href];
 
     self.addEventListener('install', e => {
